@@ -13,6 +13,7 @@ to the learning agent and to other MCP clients.
 """
 
 import argparse
+import re
 
 from mcp.server.mcpserver import MCPServer
 
@@ -27,7 +28,30 @@ server = MCPServer(
 # Expose the same function as in Lecture 03 as an MCP tool. Its docstring and type hints become the description
 server.tool()(tools.search_glossary)
 
-# TODO(Basic homework): expose get_lecture_summary as well
+server.tool()(tools.get_lecture_summary)
+
+
+@server.tool()
+def make_quiz(lecture: int) -> str:
+    """Create short review questions from the key points of an available lecture."""
+    lecture_path = tools.DATA_DIR / "lectures" / f"{lecture:02d}.md"
+    available = sorted(path.stem for path in (tools.DATA_DIR / "lectures").glob("*.md"))
+    if lecture < 1 or not lecture_path.is_file():
+        return (
+            f"Cannot make a quiz for Lecture {lecture:02d}: lecture material is unavailable. "
+            f"Available lectures: {', '.join(available)}."
+        )
+
+    text = lecture_path.read_text(encoding="utf-8")
+    topics = re.findall(r"^\d+\.\s+\*\*(.+?)\*\*", text, flags=re.MULTILINE)
+    if not topics:
+        return f"Cannot make a quiz for Lecture {lecture:02d}: no key points were found."
+
+    questions = [
+        f"{number}. Explain the key idea behind {topic}."
+        for number, topic in enumerate(topics, 1)
+    ]
+    return f"Quiz for Lecture {lecture:02d}\n" + "\n".join(questions)
 
 
 def main() -> None:
