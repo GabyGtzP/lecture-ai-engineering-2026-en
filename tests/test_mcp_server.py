@@ -11,6 +11,7 @@ from pydantic_ai.messages import ToolCallPart, ToolReturnPart
 from pydantic_ai.models.test import TestModel
 
 from app.mcp_agent import MCP_CONFIG, ConfigError, build_mcp_agent, describe_servers, read_config
+from app.mcp_server import make_quiz
 
 GLOSSARY_TOOL = "glossary_search_glossary"  # Prefixed with the configuration file server name "glossary"
 
@@ -47,6 +48,20 @@ def test_glossary_result_comes_back_through_mcp(tmp_path):
     assert returns and returns[0].tool_name == GLOSSARY_TOOL
     assert str(returns[0].content).strip()  # A search result (or a "not found" message) was returned
     assert result.output
+
+
+def test_make_quiz_returns_questions_for_an_available_lecture():
+    quiz = make_quiz(2)
+
+    assert quiz.startswith("Quiz for Lecture 02\n")
+    assert "Pretraining and fine-tuning" in quiz
+
+
+def test_make_quiz_returns_clear_message_for_unavailable_lecture():
+    result = make_quiz(99)
+
+    assert "Cannot make a quiz for Lecture 99" in result
+    assert "Available lectures:" in result
 
 
 def test_describe_servers_tells_command_from_url(tmp_path):
