@@ -34,7 +34,15 @@ EXPERIMENT = "lec08-gate"
 
 # Match the citation supplied by the localized DB, or the plain Lecture N / PDF p.N fallback.
 CITATION = re.compile('(?i)\\bLecture\\s+(?P<lecture>\\d+)\\s*[·•,:–-]?\\s*(?:(?:translated\\ PDF|Japanese\\ source|PDF)\\s*[,،:]?\\s*)?(?:p(?:age)?\\.?)\\s*(?P<page>\\d+)')
-CHECK_NAMES = {'citation': 'Citation', 'searched': 'Search', 'no_search_error': 'No search error', 'expected_lecture': 'Expected lecture'}
+CHECK_NAMES = {
+    'citation': 'Citation',
+    'searched': 'Search',
+    'no_search_error': 'No search error',
+    'expected_lecture': 'Expected lecture',
+    'cited_pages_retrieved': 'Cited pages retrieved',
+}
+LECTURE = re.compile(r'(?i)\bLecture\s+(?P<lecture>\d+)')
+PAGE = re.compile(r'(?i)\bp(?:age)?s?\.?\s*(?P<page>\d+)')
 
 # Inputs that determine an answer, mapped to the fields recorded in an MLflow run.
 CATEGORIES = {
@@ -157,12 +165,34 @@ def check_answer(answer: str, called: list[str], search_errors: list[str], expec
     retrieved contains pairs of (lecture, cited page) returned by search.
     """
     cited = {int(match["lecture"]) for match in CITATION.finditer(answer)}
-    # TODO(Lecture 08 implementation): Check that cited pages are in retrieved.
+    cited_pages = set()
+    lecture_matches = list(LECTURE.finditer(answer))
+    for i, lecture_match in enumerate(lecture_matches):
+        lecture = int(lecture_match["lecture"])
+        end = lecture_matches[i + 1].start() if i + 1 < len(lecture_matches) else len(answer)
+        tail = answer[lecture_match.end():end]
+        page_matches = list(PAGE.finditer(tail))
+        if not page_matches:
+            continue
+
+        first_page = page_matches[0]
+        cited_pages.add((lecture, int(first_page["page"])))
+        remaining = tail[first_page.end():]
+        while True:
+            continuation = re.match(
+                r'(?is)^\s*(?:,|and)\s*p(?:age)?s?\.?\s*(?P<page>\d+)',
+                remaining,
+            )
+            if not continuation:
+                break
+            cited_pages.add((lecture, int(continuation["page"])))
+            remaining = remaining[continuation.end():]
     return {
         "citation": bool(cited),
         "searched": "search_materials" in called,
         "no_search_error": not search_errors,
         "expected_lecture": expect_lecture in cited,
+        "cited_pages_retrieved": bool(cited_pages) and cited_pages <= retrieved,
     }
 
 
